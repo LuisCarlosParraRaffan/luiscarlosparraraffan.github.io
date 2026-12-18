@@ -1,174 +1,81 @@
 'use strict';
 
 document.addEventListener('DOMContentLoaded', () => {
-    initScrollProgress();
-    initGridCanvas();
-    initMobileNav();
-    initActiveNavOnScroll();
+    initAutoHideHeader();
+    initNavDrawer();
+    initActiveToc();
+    initShareButton();
     initCareerLedger();
-    initTrajectoryFilter();
-    initStudiesFilter();
+    initFilters();
+    initLightbox();
     initQrToggle();
     initScrollReveal();
 });
 
-function initScrollProgress() {
-    const bar = document.getElementById('scroll-progress');
-    if (!bar) return;
+function initAutoHideHeader() {
+    const header = document.getElementById('site-header');
+    if (!header) return;
 
-    const update = () => {
-        const scrollTop = window.scrollY || document.documentElement.scrollTop;
-        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-        const pct = maxScroll > 0 ? Math.min(100, (scrollTop / maxScroll) * 100) : 0;
-        bar.style.width = `${pct}%`;
-    };
-
-    window.addEventListener('scroll', update, { passive: true });
-    update();
-}
-
-function initGridCanvas() {
-    const canvas = document.getElementById('grid-canvas');
-    if (!canvas) return;
-
-    const ctx = canvas.getContext('2d');
-    const hero = canvas.closest('.hero-poster');
-    if (!ctx || !hero) return;
-
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let width = 0;
-    let height = 0;
-    let phase = 0;
-    let pointerX = 0.5;
-    let pointerY = 0.5;
-    let rafId = null;
-    let isVisible = true;
-
-    const resize = () => {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const rect = hero.getBoundingClientRect();
-        width = rect.width;
-        height = rect.height;
-        canvas.width = Math.max(1, Math.floor(width * dpr));
-        canvas.height = Math.max(1, Math.floor(height * dpr));
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-
-    const drawFrame = () => {
-        if (!width || !height) return;
-        ctx.clearRect(0, 0, width, height);
-
-        const waves = [
-            { freq: 0.008, amp: 34, speed: 0.018, yRatio: 0.34, alpha: 0.2 },
-            { freq: 0.011, amp: 24, speed: -0.013, yRatio: 0.42, alpha: 0.14 },
-            { freq: 0.006, amp: 42, speed: 0.01, yRatio: 0.54, alpha: 0.1 }
-        ];
-
-        const modOffset = (pointerY - 0.5) * 45;
-
-        waves.forEach((w, idx) => {
-            ctx.beginPath();
-            ctx.strokeStyle = `rgba(0, 229, 114, ${w.alpha})`;
-            ctx.lineWidth = idx === 0 ? 1.15 : 0.8;
-
-            const baseY = height * w.yRatio + modOffset * (idx + 1) * 0.35;
-            for (let x = 0; x <= width; x += 10) {
-                const distFromCursor = Math.abs(x / width - pointerX);
-                const envelope = 1 + Math.max(0, 0.35 - distFromCursor) * 1.4;
-                const y =
-                    baseY +
-                    Math.sin(x * w.freq + phase * (idx + 1) * 0.7) * w.amp * envelope +
-                    Math.cos(x * w.freq * 0.45 - phase * 0.5) * 10;
-
-                if (x === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
+    let lastY = window.scrollY;
+    window.addEventListener(
+        'scroll',
+        () => {
+            const currentY = window.scrollY;
+            const drawerOpen = document.body.classList.contains('modal-open');
+            if (!drawerOpen && currentY > 120 && currentY > lastY + 6) {
+                header.classList.add('is-hidden');
+            } else if (currentY < lastY - 6 || currentY <= 80) {
+                header.classList.remove('is-hidden');
             }
-            ctx.stroke();
-        });
-    };
-
-    const loop = () => {
-        if (!isVisible) {
-            rafId = null;
-            return;
-        }
-        phase += 0.015;
-        drawFrame();
-        rafId = window.requestAnimationFrame(loop);
-    };
-
-    resize();
-    drawFrame();
-
-    window.addEventListener('resize', () => {
-        resize();
-        drawFrame();
-    });
-
-    if (prefersReduced) return;
-
-    hero.addEventListener('pointermove', (event) => {
-        const rect = hero.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-            pointerX = (event.clientX - rect.left) / rect.width;
-            pointerY = (event.clientY - rect.top) / rect.height;
-        }
-    });
-
-    if ('IntersectionObserver' in window) {
-        const observer = new IntersectionObserver(
-            (entries) => {
-                isVisible = entries[0].isIntersecting;
-                if (isVisible && rafId === null) {
-                    rafId = window.requestAnimationFrame(loop);
-                }
-            },
-            { threshold: 0.01 }
-        );
-        observer.observe(hero);
-    }
-
-    rafId = window.requestAnimationFrame(loop);
+            lastY = currentY;
+        },
+        { passive: true }
+    );
 }
 
-function initMobileNav() {
-    const toggle = document.querySelector('.nav-toggle');
-    const nav = document.getElementById('primary-navigation');
-    if (!toggle || !nav) return;
+function initNavDrawer() {
+    const openBtn = document.getElementById('menu-toggle');
+    const closeBtn = document.getElementById('drawer-close');
+    const drawer = document.getElementById('nav-drawer');
+    const backdrop = document.getElementById('drawer-backdrop');
+    if (!openBtn || !drawer || !backdrop) return;
 
-    const closeMenu = () => {
-        nav.classList.remove('is-open');
-        toggle.setAttribute('aria-expanded', 'false');
-        document.body.classList.remove('nav-open');
+    const openDrawer = () => {
+        drawer.classList.add('is-open');
+        drawer.setAttribute('aria-hidden', 'false');
+        backdrop.removeAttribute('hidden');
+        openBtn.setAttribute('aria-expanded', 'true');
+        document.body.classList.add('modal-open');
+        if (closeBtn) closeBtn.focus();
     };
 
-    toggle.addEventListener('click', () => {
-        const isOpen = nav.classList.toggle('is-open');
-        toggle.setAttribute('aria-expanded', String(isOpen));
-        document.body.classList.toggle('nav-open', isOpen);
-    });
+    const closeDrawer = () => {
+        drawer.classList.remove('is-open');
+        drawer.setAttribute('aria-hidden', 'true');
+        backdrop.setAttribute('hidden', '');
+        openBtn.setAttribute('aria-expanded', 'false');
+        document.body.classList.remove('modal-open');
+    };
 
-    nav.querySelectorAll('a').forEach((link) => {
-        link.addEventListener('click', closeMenu);
-    });
+    openBtn.addEventListener('click', openDrawer);
+    if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+    backdrop.addEventListener('click', closeDrawer);
 
-    window.addEventListener('resize', () => {
-        if (window.innerWidth > 768 && nav.classList.contains('is-open')) {
-            closeMenu();
-        }
+    drawer.querySelectorAll('a').forEach((link) => {
+        link.addEventListener('click', closeDrawer);
     });
 
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && nav.classList.contains('is-open')) {
-            closeMenu();
-            toggle.focus();
+        if (event.key === 'Escape' && drawer.classList.contains('is-open')) {
+            closeDrawer();
+            openBtn.focus();
         }
     });
 }
 
-function initActiveNavOnScroll() {
-    const navLinks = Array.from(document.querySelectorAll('.site-nav .nav-link'));
-    const sections = navLinks
+function initActiveToc() {
+    const tocLinks = Array.from(document.querySelectorAll('.toc-link'));
+    const sections = tocLinks
         .map((link) => {
             const href = link.getAttribute('href');
             return href && href.startsWith('#') ? document.querySelector(href) : null;
@@ -181,76 +88,136 @@ function initActiveNavOnScroll() {
         (entries) => {
             entries.forEach((entry) => {
                 if (!entry.isIntersecting) return;
-                const activeId = `#${entry.target.id}`;
-                navLinks.forEach((link) => {
-                    link.classList.toggle('is-active', link.getAttribute('href') === activeId);
+                const activeHref = `#${entry.target.id}`;
+                tocLinks.forEach((link) => {
+                    link.classList.toggle('is-active', link.getAttribute('href') === activeHref);
                 });
             });
         },
-        { rootMargin: '-35% 0px -55% 0px', threshold: 0 }
+        { rootMargin: '-25% 0px -60% 0px', threshold: 0 }
     );
 
     sections.forEach((section) => observer.observe(section));
 }
 
+function initShareButton() {
+    const btn = document.getElementById('share-btn');
+    const label = document.getElementById('share-label');
+    if (!btn || !label) return;
+
+    btn.addEventListener('click', async () => {
+        const shareUrl = 'https://www.luiscarlosparraraffan.com/';
+        try {
+            if (navigator.share) {
+                await navigator.share({
+                    title: 'Luis Carlos Parra Raffán',
+                    url: shareUrl
+                });
+                return;
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(shareUrl);
+                label.textContent = 'Enlace copiado';
+                window.setTimeout(() => {
+                    label.textContent = 'Compartir';
+                }, 2200);
+            }
+        } catch (_err) {
+            // User canceled share dialog
+        }
+    });
+}
+
 function initCareerLedger() {
-    const rows = document.querySelectorAll('#trajectory-list .ledger-row');
-    if (!rows.length) return;
+    const items = document.querySelectorAll('#trajectory-list .ledger-item');
+    items.forEach((item) => {
+        const head = item.querySelector('.ledger-head');
+        const body = item.querySelector('.ledger-body');
+        const icon = item.querySelector('.ledger-toggle');
+        if (!head || !body || !icon) return;
 
-    rows.forEach((row) => {
-        const trigger = row.querySelector('.ledger-trigger');
-        const panel = row.querySelector('.ledger-panel');
-        const icon = row.querySelector('.ledger-icon');
-        if (!trigger || !panel || !icon) return;
-
-        trigger.addEventListener('click', () => {
-            const expanded = trigger.getAttribute('aria-expanded') === 'true';
-            trigger.setAttribute('aria-expanded', String(!expanded));
-            row.classList.toggle('is-open', !expanded);
+        head.addEventListener('click', () => {
+            const expanded = head.getAttribute('aria-expanded') === 'true';
+            head.setAttribute('aria-expanded', String(!expanded));
+            item.classList.toggle('is-open', !expanded);
             icon.textContent = expanded ? '+' : '−';
             if (expanded) {
-                panel.setAttribute('hidden', '');
+                body.setAttribute('hidden', '');
             } else {
-                panel.removeAttribute('hidden');
+                body.removeAttribute('hidden');
             }
         });
     });
 }
 
-function initTrajectoryFilter() {
-    const buttons = document.querySelectorAll('[data-filter-group="trajectory"]');
-    const rows = document.querySelectorAll('#trajectory-list .ledger-row');
-    if (!buttons.length || !rows.length) return;
+function initFilters() {
+    const trajBtns = document.querySelectorAll('[data-filter-group="trajectory"]');
+    const trajItems = document.querySelectorAll('#trajectory-list .ledger-item');
 
-    buttons.forEach((button) => {
-        button.addEventListener('click', () => {
-            const filter = button.dataset.filter;
-            buttons.forEach((btn) => btn.classList.toggle('is-active', btn === button));
+    trajBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const filter = btn.dataset.filter;
+            trajBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
+            trajItems.forEach((item) => {
+                const match = filter === 'all' || item.dataset.category === filter;
+                item.classList.toggle('is-hidden', !match);
+            });
+        });
+    });
 
-            rows.forEach((row) => {
-                const match = filter === 'all' || row.dataset.category === filter;
+    const studyBtns = document.querySelectorAll('[data-study-filter]');
+    const studyRows = document.querySelectorAll('#studies-grid .study-row');
+
+    studyBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const topic = btn.dataset.studyFilter;
+            studyBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
+            studyRows.forEach((row) => {
+                const match = topic === 'all' || row.dataset.studyTopic === topic;
                 row.classList.toggle('is-hidden', !match);
-                if (match) row.classList.add('is-visible');
             });
         });
     });
 }
 
-function initStudiesFilter() {
-    const buttons = document.querySelectorAll('[data-study-filter]');
-    const rows = document.querySelectorAll('#studies-grid .swiss-row');
-    if (!buttons.length || !rows.length) return;
+function initLightbox() {
+    const modal = document.getElementById('lightbox');
+    const closeBtn = document.getElementById('lightbox-close');
+    const imgEl = document.getElementById('lightbox-img');
+    const captionEl = document.getElementById('lightbox-caption');
+    const triggers = document.querySelectorAll('.lightbox-trigger');
+    if (!modal || !imgEl || !captionEl || !triggers.length) return;
 
-    buttons.forEach((button) => {
-        button.addEventListener('click', () => {
-            const topic = button.dataset.studyFilter;
-            buttons.forEach((btn) => btn.classList.toggle('is-active', btn === button));
+    let lastTrigger = null;
 
-            rows.forEach((row) => {
-                const match = topic === 'all' || row.dataset.studyTopic === topic;
-                row.classList.toggle('is-hidden', !match);
-            });
+    const closeModal = () => {
+        modal.setAttribute('hidden', '');
+        document.body.classList.remove('modal-open');
+        imgEl.setAttribute('src', '');
+        if (lastTrigger) lastTrigger.focus();
+    };
+
+    triggers.forEach((trigger) => {
+        trigger.addEventListener('click', () => {
+            lastTrigger = trigger;
+            imgEl.setAttribute('src', trigger.dataset.lightboxSrc || '');
+            imgEl.setAttribute('alt', trigger.dataset.lightboxCaption || '');
+            captionEl.textContent = trigger.dataset.lightboxCaption || '';
+            modal.removeAttribute('hidden');
+            document.body.classList.add('modal-open');
+            if (closeBtn) closeBtn.focus();
         });
+    });
+
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (event) => {
+        if (event.target === modal) closeModal();
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !modal.hasAttribute('hidden')) {
+            closeModal();
+        }
     });
 }
 
@@ -268,25 +235,24 @@ function initQrToggle() {
         } else {
             panel.setAttribute('hidden', '');
             toggle.setAttribute('aria-expanded', 'false');
-            toggle.textContent = 'Código QR';
+            toggle.textContent = 'Ver código QR para WhatsApp';
         }
     });
 }
 
 function initScrollReveal() {
-    const revealEls = document.querySelectorAll('.reveal');
-    if (!revealEls.length) return;
+    const els = document.querySelectorAll('.reveal');
+    if (!els.length) return;
 
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReduced || !('IntersectionObserver' in window)) {
-        revealEls.forEach((el) => el.classList.add('is-visible'));
+        els.forEach((el) => el.classList.add('is-visible'));
         return;
     }
 
-    const viewportBottom = window.innerHeight || document.documentElement.clientHeight;
-    revealEls.forEach((el) => {
-        const rect = el.getBoundingClientRect();
-        if (rect.top < viewportBottom * 0.96) {
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    els.forEach((el) => {
+        if (el.getBoundingClientRect().top < vh * 0.96) {
             el.classList.add('is-visible');
         }
     });
@@ -300,10 +266,10 @@ function initScrollReveal() {
                 }
             });
         },
-        { threshold: 0.06, rootMargin: '0px 0px -24px 0px' }
+        { threshold: 0.05, rootMargin: '0px 0px -20px 0px' }
     );
 
-    revealEls.forEach((el) => {
+    els.forEach((el) => {
         if (!el.classList.contains('is-visible')) {
             observer.observe(el);
         }
